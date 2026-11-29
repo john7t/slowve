@@ -148,6 +148,7 @@
     {"uid":"U4c18dff4ca8b380fcbc9f26a2de14438","name":"呂先生","roles":["guest"]},
     {"uid":"Uc6af833735d9bfec3e45cdc3cde1995e","name":"陳小姐","roles":["guest"]},
     {"uid":"Ud7fdb0c5863c3a9e11446cacbbda3956","name":"許小姐","roles":["guest"]},
-    {"uid":"U66aca2c828a64179a78595a6a652c9ba","name":"張小姐","roles":["guest"]}
+    {"uid":"U66aca2c828a64179a78595a6a652c9ba","name":"張小姐","roles":["guest"]},
+    {"uid":"U5328c4bc23f907bc19e5f474de9c2f22","name":"林小姐","roles":["guest"]}
   ]
 }
