@@ -223,6 +223,7 @@
     {"uid":"U19831a316a7a7604c7602e0de3966202","name":"莊先生","roles":["guest"]},
     {"uid":"U02b865677b6fbe43f55341d892c8f01f","name":"姜小姐","roles":["guest"]},
     {"uid":"U419e45373766706340f2154f62b9ddae","name":"家和","roles":["teacher"],"shift":"12:00-00:00","tc":"18"},
-    {"uid":"U03fa97526ed617af5b4bfd64de8eb3ff","name":"阮小姐","roles":["guest"]}
+    {"uid":"U03fa97526ed617af5b4bfd64de8eb3ff","name":"阮小姐","roles":["guest"]},
+    {"uid":"U7a5f1caa6ccf791a63b1c734b917d494","name":"許先生","roles":["guest"]}
   ]
 }
