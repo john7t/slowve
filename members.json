@@ -225,6 +225,6 @@
     {"uid":"U419e45373766706340f2154f62b9ddae","name":"家和","roles":["teacher"],"shift":"12:00-00:00","tc":"18"},
     {"uid":"U03fa97526ed617af5b4bfd64de8eb3ff","name":"阮小姐","roles":["guest"]},
     {"uid":"U7a5f1caa6ccf791a63b1c734b917d494","name":"許先生","roles":["guest"]},
-    {"uid":"Ua982e4aef3d376b2ce25bb80e26f9e9c","roles":["applicant"],"apply":"teacher","stage":"applied"}
+    {"uid":"Ua982e4aef3d376b2ce25bb80e26f9e9c","roles":["applicant"],"apply":"teacher","stage":"hired"}
   ]
 }
