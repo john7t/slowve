@@ -227,6 +227,7 @@
     {"uid":"U7a5f1caa6ccf791a63b1c734b917d494","name":"許先生","roles":["guest"]},
     {"uid":"Ua982e4aef3d376b2ce25bb80e26f9e9c","name":"1號","roles":["teacher"],"shift":"11:00-23:00","tc":"01"},
     {"uid":"U6fb39ecbffc96cb604bd2cb53f65fc7d","name":"李小姐","roles":["guest"]},
-    {"uid":"U41d8246c46a634e41f9c58b1873a3803","name":"王小姐","roles":["guest"]}
+    {"uid":"U41d8246c46a634e41f9c58b1873a3803","name":"王小姐","roles":["guest"]},
+    {"uid":"U374fe497af102af3df84fb7ec51b4359","name":"柯小姐","roles":["guest"]}
   ]
 }
