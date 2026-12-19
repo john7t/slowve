@@ -1,6 +1,7 @@
 /* 緩緩門店 — 新主機（Cloudflare Worker）v6
    檔案以 GitHub 為準，上傳新版後兩邊一起更新。網頁和開通名單會在 KV 留一份副本，GitHub 連不上時改用副本。
    不經手登入資料：LINE／Telegram 登入和所有資料都由網頁直接跟 GAS 連線，不經過這裡。
+   v7：LINE、Telegram 的 Webhook 入口（/hook/line、/hook/tg，程式在 hook.js）：驗證後轉給 GAS。密鑰 LINE_CHANNEL_SECRET（LINE 後台的 Channel secret）。
    綁定 COPY（KV）：副本。變數 LIFF_ID（選填）：新主機專用的 LIFF ID，送出網頁時換掉原本的（兩個一樣長，直接改位元組）。
    v4：頂部「緩緩 SLOWVE」後面加（CF），好辨認是新主機；應徵頁（mode=join）不顯示。
    v5：股東協議正式版 PDF 暫存（/sha/f）。檔案在手機上加密（AES-256）後才上傳，這裡只存加密後的檔案；開啟密碼只存在 GAS，兩邊分開。
@@ -8,6 +9,7 @@
    v6：股東協議整個搬到這裡（/sha/api，程式在 sha.js）：資料在 D1（SHADB），推播用密鑰 TG_BOT_TOKEN、LINE_MSG_TOKEN；Telegram 綁定從備份 D1（BKDB）讀。變數 GAS_URL：GAS 網址（不是密鑰）。每次上傳、下載都要帶 GAS 發的一次性通行碼，這裡回頭問 GAS 對不對；GAS 作廢的檔案順便刪掉。 */
 import { Buffer } from 'node:buffer';
 import { shaApi, shaFileTk } from './sha.js';
+import { hookLine, hookTg, hookInfo } from './hook.js';
 const SRC = 'https://john7t.github.io/slowve', OLD = '2011703958-OP1Os8vL', WAIT = 4000;
 
 const good = { '/': b => b.length > 400000 && b.includes('緩緩門店') && b.includes('</html>'), '/members.json': b => { try { return JSON.parse(b.toString()).members.length > 0; } catch (e) { return false; } } };
@@ -45,6 +47,8 @@ export default {
   async fetch(req, env, ctx) {
     if (new URL(req.url).pathname === '/sha/f') return shaFile(req, env, ctx, new URL(req.url));   // v5
     if (new URL(req.url).pathname === '/sha/api' && req.method === 'POST') return shaApi(req, env, ctx);   // v6
+    if (new URL(req.url).pathname === '/hook/line' && req.method === 'POST') return hookLine(req, env, ctx);   // v7
+    if (new URL(req.url).pathname === '/hook/tg' && req.method === 'POST') return hookTg(req, env);   // v7
     if (req.method !== 'GET' && req.method !== 'HEAD') return new Response('Method Not Allowed', { status: 405, headers: { allow: 'GET, HEAD' } });
     const u = new URL(req.url), key = u.pathname === '/index.html' ? '/' : u.pathname, doc = /(\/|\.html)$/.test(u.pathname);
     if (u.pathname === '/__ping') {   // 給 GAS 檢查用
@@ -53,6 +57,7 @@ export default {
       if (u.searchParams.get('chk') === '1') {   // v5.1 檢查 TG_BOT_TOKEN、LINE_MSG_TOKEN 能不能用（只回傳機器人名稱，不回傳 token）
         try { const r = await fetch('https://api.telegram.org/bot' + env.TG_BOT_TOKEN + '/getMe'), j = await r.json(); o.tg = j.ok ? '@' + j.result.username : '失敗 ' + r.status; } catch (e) { o.tg = env.TG_BOT_TOKEN ? '失敗' : '沒有設定'; }
         try { const r = await fetch('https://api.line.me/v2/bot/info', { headers: { Authorization: 'Bearer ' + env.LINE_MSG_TOKEN } }), j = await r.json(); o.line = r.ok ? (j.basicId || '') + ' ' + (j.displayName || '') : '失敗 ' + r.status; } catch (e) { o.line = env.LINE_MSG_TOKEN ? '失敗' : '沒有設定'; }
+        Object.assign(o, await hookInfo(env));   // v7
       }
       return new Response(JSON.stringify(o), { headers: { 'content-type': 'application/json', 'cache-control': 'no-store' } });
     }
