@@ -1,6 +1,7 @@
 /* 緩緩門店 — 新主機（Cloudflare Worker）v6
    檔案以 GitHub 為準，上傳新版後兩邊一起更新。網頁和開通名單會在 KV 留一份副本，GitHub 連不上時改用副本。
    不經手登入資料：LINE／Telegram 登入和所有資料都由網頁直接跟 GAS 連線，不經過這裡。
+   v9：/d1/api 加請假清單 leavelist。
    v8：/d1/api 老闆頁開頁下載從 D1 回應（d1read.js）。
    v7：LINE、Telegram 的 Webhook 入口（/hook/line、/hook/tg，程式在 hook.js）：驗證後轉給 GAS。密鑰 LINE_CHANNEL_SECRET（LINE 後台的 Channel secret）。
    綁定 COPY（KV）：副本。變數 LIFF_ID（選填）：新主機專用的 LIFF ID，送出網頁時換掉原本的（兩個一樣長，直接改位元組）。

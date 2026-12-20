@@ -22,6 +22,13 @@ const SQL = `SELECT k, json_extract(j,'$[2]') AS rev, json_extract(j,'$[3]') AS 
   FROM rows WHERE s=?1 AND del IS NULL AND k NOT LIKE '\\_\\_%' ESCAPE '\\' AND CAST(json_extract(j,'$[2]') AS INTEGER) > ?2`;
 const devName = d => { const a = String(d || '').split('|'); return a[1] || a[0] || ''; };
 const S = JSON.stringify;
+const ACT = { pull: 1, leavelist: 1 };
+/* v9 請假清單（同 GAS leaveList_）：_leave、_avail 的 JSON 直接拼接；劃假名單、群組、是否審核從 _sync 的 lvx */
+const LV_SQL = `SELECT js FROM (SELECT COALESCE(json_extract(j,'$[4]'),'')||COALESCE(json_extract(j,'$[5]'),'')||COALESCE(json_extract(j,'$[6]'),'') AS js
+  FROM rows WHERE s=?1 AND del IS NULL AND k NOT LIKE '\\_\\_%' ESCAPE '\\') WHERE json_valid(js) AND (?2='' OR json_extract(js,'$.status') IS NOT 'cancelled')
+  AND (CASE WHEN ?3<>'' THEN json_extract(js,'$.from')<=?3||'-31' AND json_extract(js,'$.to')>=?3||'-01' ELSE json_extract(js,'$.to')>=?4 END)
+  ORDER BY json_extract(js,'$.from'), CAST(json_extract(js,'$.at') AS INTEGER)`;
+const tpDay = ms => new Date(ms + 8 * 3600000).toISOString().slice(0, 10);
 export async function d1Read(req, env) {
   const o = req.headers.get('origin') || '', H = { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' };
   if (ORIGINS.includes(o)) { H['access-control-allow-origin'] = o; H.vary = 'origin'; }
@@ -29,7 +36,7 @@ export async function d1Read(req, env) {
   const send = t => new Response(t, { headers: H }), fb = why => send(S({ ok: true, fallback: 1, why }));
   let b; try { b = JSON.parse(await req.text()); } catch (e) { return fb('bad'); }
   const db = env.BKDB; if (!db) return fb('nodb');
-  if (b.action !== 'pull' || !b.tok || b.alt || b.key || b.idToken) return fb('act');
+  if (!ACT[b.action] || !b.tok || b.alt || b.key || b.idToken) return fb('act');
   try {
     const now = Date.now(), since = Number(b.since) || 0, th = hex(await crypto.subtle.digest('SHA-256', enc.encode(String(b.tok))));
     const r = await db.batch([
@@ -42,6 +49,14 @@ export async function d1Read(req, env) {
     if (!sy.hb || now - sy.hb[0] > HB_MAX || (sy.hb[1] && sy.hb[1].lag)) return fb('hb');
     if (!sy.badge || !sy.revs) return fb('sync');
     const m = (await members())[uid]; if (!m || !ADMIN[adminOf(m)]) return fb('role');
+    if (b.action === 'leavelist') {
+      if (!sy.lvx) return fb('lvx');
+      const ym = /^\d{4}-\d{2}$/.test(String(b.ym || '')) ? String(b.ym) : '', cut = tpDay(now - 30 * 864e5);
+      const q = await db.batch([db.prepare(LV_SQL).bind('_leave', '', ym, cut), db.prepare(LV_SQL).bind('_avail', 'x', ym, cut)]);
+      const x = sy.lvx[1] || {};
+      return send('{"list":[' + q[0].results.map(r => r.js).join(',') + '],"avail":[' + q[1].results.map(r => r.js).join(',') + '],"review":' + !!x.review + ',"today":' + S(tpDay(now)) +
+        ',"roster":' + S(x.roster || { tea: [], cnt: [] }) + ',"lvGroup":' + S(x.lvGroup || null) + ',"revs":' + S(sy.revs[1] || {}) + ',"src":"cf","syncAt":' + Math.max(sy.hb[0], sy.revs[0]) + ',"ok":true}');
+    }
     const q = await db.batch(['_days', '_pay', '_meta'].map(s => db.prepare(SQL).bind(s, since)));
     const days = q[0].results.filter(x => x.js).map(x => '{"date":' + S(x.k) + ',"rev":' + Number(x.rev) + ',"by":' + S(devName(x.dev)) + ',"data":' + x.js + '}');
     const pay = q[1].results.filter(x => x.js).map(x => '{"ym":' + S(x.k) + ',"rev":' + Number(x.rev) + ',"by":' + S(devName(x.dev)) + ',"data":' + x.js + '}');
