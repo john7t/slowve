@@ -1,6 +1,7 @@
 /* 緩緩門店 — 新主機（Cloudflare Worker）v6
    檔案以 GitHub 為準，上傳新版後兩邊一起更新。網頁和開通名單會在 KV 留一份副本，GitHub 連不上時改用副本。
    不經手登入資料：LINE／Telegram 登入和所有資料都由網頁直接跟 GAS 連線，不經過這裡。
+   v10：/d1/rev 主櫃打開時查這天雲端最後更新時間。
    v9：/d1/api 加請假清單 leavelist。
    v8：/d1/api 老闆頁開頁下載從 D1 回應（d1read.js）。
    v7：LINE、Telegram 的 Webhook 入口（/hook/line、/hook/tg，程式在 hook.js）：驗證後轉給 GAS。密鑰 LINE_CHANNEL_SECRET（LINE 後台的 Channel secret）。
@@ -12,7 +13,7 @@
 import { Buffer } from 'node:buffer';
 import { shaApi, shaFileTk } from './sha.js';
 import { hookLine, hookTg, hookInfo } from './hook.js';
-import { d1Read } from './d1read.js';
+import { d1Read, d1Rev } from './d1read.js';
 const SRC = 'https://john7t.github.io/slowve', OLD = '2011703958-OP1Os8vL', WAIT = 4000;
 
 const good = { '/': b => b.length > 400000 && b.includes('緩緩門店') && b.includes('</html>'), '/members.json': b => { try { return JSON.parse(b.toString()).members.length > 0; } catch (e) { return false; } } };
@@ -50,6 +51,7 @@ export default {
   async fetch(req, env, ctx) {
     if (new URL(req.url).pathname === '/sha/f') return shaFile(req, env, ctx, new URL(req.url));   // v5
     if (new URL(req.url).pathname === '/sha/api' && req.method === 'POST') return shaApi(req, env, ctx);   // v6
+    if (new URL(req.url).pathname === '/d1/rev' && req.method === 'GET') return d1Rev(req, env);   // v10 主櫃：這天雲端最後更新時間
     if (new URL(req.url).pathname === '/d1/api' && (req.method === 'POST' || req.method === 'OPTIONS')) return d1Read(req, env);   // v8 第 2 階段：老闆頁開頁下載
     if (new URL(req.url).pathname === '/hook/line' && req.method === 'POST') return hookLine(req, env, ctx);   // v7
     if (new URL(req.url).pathname === '/hook/tg' && req.method === 'POST') return hookTg(req, env);   // v7

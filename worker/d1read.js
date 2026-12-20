@@ -67,3 +67,20 @@ export async function d1Read(req, env) {
       ',"revs":' + S(sy.revs[1] || {}) + ',"src":"cf","syncAt":' + Math.max(sy.hb[0], sy.revs[0]) + ',"ok":true}');
   } catch (e) { console.log('d1Read ' + e.message); return fb('err'); }
 }
+/* v10 主櫃打開時先問這天雲端最後更新時間（只回時間，不含內容、不用登入）；心跳超過 15 分鐘或同步落後就回 fb，主櫃改等 GAS */
+export async function d1Rev(req, env) {
+  const o = req.headers.get('origin') || '', H = { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' };
+  if (ORIGINS.includes(o)) { H['access-control-allow-origin'] = o; H.vary = 'origin'; }
+  const send = x => new Response(S(x), { headers: H });
+  const date = new URL(req.url).searchParams.get('date') || '';
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || !env.BKDB) return send({ ok: true, fb: 1 });
+  try {
+    const db = env.BKDB, r = await db.batch([
+      db.prepare("SELECT json_extract(j,'$[2]') AS rev FROM rows WHERE s='_days' AND k=?1 AND del IS NULL").bind(date),
+      db.prepare("SELECT j FROM rows WHERE s='_sync' AND k='hb' AND del IS NULL"),
+    ]);
+    const hb = r[1].results[0] ? JSON.parse(r[1].results[0].j) : null;
+    if (!hb || Date.now() - hb[0] > HB_MAX || (hb[1] && hb[1].lag)) return send({ ok: true, fb: 1 });
+    const x = r[0].results[0]; return send({ ok: true, rev: x ? Number(x.rev) || 0 : 0 });
+  } catch (e) { return send({ ok: true, fb: 1 }); }
+}
