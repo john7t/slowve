@@ -1,6 +1,7 @@
 /* 緩緩門店 — 新主機（Cloudflare Worker）v6
    檔案以 GitHub 為準，上傳新版後兩邊一起更新。網頁和開通名單會在 KV 留一份副本，GitHub 連不上時改用副本。
    不經手登入資料：LINE／Telegram 登入和所有資料都由網頁直接跟 GAS 連線，不經過這裡。
+   v11：/d1/api 計數 d1_stat、LINE idToken 身分一般化、applist/proflist 走 D1。
    v10：/d1/rev 主櫃打開時查這天雲端最後更新時間。
    v9：/d1/api 加請假清單 leavelist。
    v8：/d1/api 老闆頁開頁下載從 D1 回應（d1read.js）。
@@ -51,8 +52,8 @@ export default {
   async fetch(req, env, ctx) {
     if (new URL(req.url).pathname === '/sha/f') return shaFile(req, env, ctx, new URL(req.url));   // v5
     if (new URL(req.url).pathname === '/sha/api' && req.method === 'POST') return shaApi(req, env, ctx);   // v6
-    if (new URL(req.url).pathname === '/d1/rev' && req.method === 'GET') return d1Rev(req, env);   // v10 主櫃：這天雲端最後更新時間
-    if (new URL(req.url).pathname === '/d1/api' && (req.method === 'POST' || req.method === 'OPTIONS')) return d1Read(req, env);   // v8 第 2 階段：老闆頁開頁下載
+    if (new URL(req.url).pathname === '/d1/rev' && req.method === 'GET') return d1Rev(req, env, ctx);   // v10 主櫃：這天雲端最後更新時間
+    if (new URL(req.url).pathname === '/d1/api' && (req.method === 'POST' || req.method === 'OPTIONS')) return d1Read(req, env, ctx);   // v8 第 2 階段：老闆頁開頁下載
     if (new URL(req.url).pathname === '/hook/line' && req.method === 'POST') return hookLine(req, env, ctx);   // v7
     if (new URL(req.url).pathname === '/hook/tg' && req.method === 'POST') return hookTg(req, env);   // v7
     if (req.method !== 'GET' && req.method !== 'HEAD') return new Response('Method Not Allowed', { status: 405, headers: { allow: 'GET, HEAD' } });
