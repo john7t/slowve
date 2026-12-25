@@ -2,6 +2,10 @@
 
 版號格式 `v0.1-XXX`，寫在 `index.html` 的 `<title>` 與常數 `VER`；設定頁最下方「版本紀錄」與本檔內容同步（程式內常數 `CHANGELOG`）。
 
+## v1.041（2026-12-25）已使用優惠券顯示
+
+- 會員中心已使用區顯示券名、金額、使用日期（需 gas-1.036）
+
 ## v1.040（2026-12-25）清單改走 Worker/D1
 
 - applist/proflist 走 Worker D1 讀取，attlist/custlist 先 fallback GAS；Worker v11 計數與身分驗證一般化
