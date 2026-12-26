@@ -1,6 +1,7 @@
 /* 緩緩門店 — 新主機（Cloudflare Worker）v6
    檔案以 GitHub 為準，上傳新版後兩邊一起更新。網頁和開通名單會在 KV 留一份副本，GitHub 連不上時改用副本。
    不經手登入資料：LINE／Telegram 登入和所有資料都由網頁直接跟 GAS 連線，不經過這裡。
+   v12：members 移 SHADB members 表（memme/memlist/memwrite，whoami/sha 改查 D1、空/失敗退公開 JSON）；新 secret MEM_WRITE_KEY（GAS 寫入用，未設拒寫）。
    v11：/d1/api 計數 d1_stat、LINE idToken 身分一般化、applist/proflist 走 D1。
    v10：/d1/rev 主櫃打開時查這天雲端最後更新時間。
    v9：/d1/api 加請假清單 leavelist。

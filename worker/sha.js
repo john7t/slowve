@@ -330,7 +330,12 @@ async function loadMembers(env) {
   if (env.SHA_TEST) return JSON.parse(env.TEST_MEMBERS || '{}');
   if (MEMC && MEMC.at > Date.now() - 60000) return MEMC.m;
   let list = null;
-  try { const r = await fetch('https://john7t.github.io/slowve/members.json?t=' + Date.now()); if (r.ok) { const j = await r.json(); list = Array.isArray(j) ? j : j.members; } } catch (e) {}
+  try {   // v12：members 正本在 SHADB members 表；空/失敗才退公開 JSON、再退 KV 副本
+    if (env.SHADB) { const q = await env.SHADB.prepare('SELECT j FROM members').all();
+      const rows = (q.results || []).map(x => { try { return JSON.parse(x.j); } catch (e) { return null; } }).filter(x => x && x.uid);
+      if (rows.length) list = rows; }
+  } catch (e) {}
+  if (!list) try { const r = await fetch('https://john7t.github.io/slowve/members.json?t=' + Date.now()); if (r.ok) { const j = await r.json(); list = Array.isArray(j) ? j : j.members; } } catch (e) {}
   if (!list) { const b = await env.COPY.get('file:/members.json'); if (b) { const j = JSON.parse(b); list = Array.isArray(j) ? j : j.members; } }
   if (!list) throw new Error('讀不到開通名單，請稍後再試');
   const m = {}; list.forEach(x => { if (x && x.uid && !x.stage) m[x.uid] = x; }); MEMC = { at: Date.now(), m }; return m;

@@ -1,4 +1,5 @@
-/* v8 第 2 階段：老闆頁「開頁下載」（pull）改由新主機從 D1 回應
+/* v12：members 正本移 SHADB members 表；/d1/api 加 memme（自己一筆）/memlist（名冊最小欄位）/memwrite（GAS 寫入，x-mem-key 對 MEM_WRITE_KEY）。
+   v8 第 2 階段：老闆頁「開頁下載」（pull）改由新主機從 D1 回應
    GAS（gas-1.014）每次寫入後即時把那一列送到 D1；老闆頁的通行證只送雜湊。
    新主機：確認通行證（雜湊＋到期）→ 開通名單上是老闆或主管 → 心跳 15 分鐘內、沒有同步落後 → 組出跟 GAS pull_ 一樣的回應。
    任何一項不符合就回 { fallback: 1 }，網頁改問 GAS。內容（JSON 字串）由 D1 取出後直接拼接，不在新主機解析（免費方案 CPU 只有 10 毫秒）。 */
@@ -7,14 +8,42 @@ const ADMIN = { owner: 1, manager: 1 };
 const HB_MAX = 15 * 60000;
 const enc = new TextEncoder();
 const hex = b => [...new Uint8Array(b)].map(x => x.toString(16).padStart(2, '0')).join('');
-let MEM = null, MEM_AT = 0;
-async function members() {
+/* v12 members 移 Worker：正本在 SHADB members 表（uid 主鍵、j 全欄位 JSON；SHADB 是 Worker 自管庫，d1_stat 先例，
+   不放 BKDB 以免與 GAS 同步備份互相覆寫）。D1 空/失敗退舊公開 members.json（刪檔前的 fallback，fb 計數可見）。
+   回 {list:含應徵中全表, map:已開通 uid→人, src:'d1'|'json'}；isolate 快取 60 秒，memwrite 後本 isolate 立即失效。 */
+let MEM = null, MEM_AT = 0, MEM_READY = false;
+async function members(env) {
   if (MEM && Date.now() - MEM_AT < 60000) return MEM;
-  const r = await fetch('https://john7t.github.io/slowve/members.json?_=' + Math.floor(Date.now() / 60000), { cf: { cacheTtl: 30 } });
-  if (!r.ok) throw new Error('members ' + r.status);
-  const j = await r.json(), list = Array.isArray(j) ? j : Array.isArray(j.members) ? j.members : Object.values(j.members || j);
-  const map = {}; list.forEach(m => { if (m && m.uid && !m.stage) map[m.uid] = m; });
-  MEM = map; MEM_AT = Date.now(); return map;
+  let list = null, src = 'd1';
+  try {
+    if (env && env.SHADB) {
+      const q = await env.SHADB.prepare('SELECT j FROM members').all();
+      const rows = (q.results || []).map(x => { try { return JSON.parse(x.j); } catch (e) { return null; } }).filter(m => m && m.uid);
+      if (rows.length) list = rows;
+    }
+  } catch (e) { console.log('members d1 ' + e.message); }
+  if (!list) {
+    src = 'json';
+    const r = await fetch('https://john7t.github.io/slowve/members.json?_=' + Math.floor(Date.now() / 60000), { cf: { cacheTtl: 30 } });
+    if (!r.ok) throw new Error('members ' + r.status);
+    const j = await r.json(); list = Array.isArray(j) ? j : Array.isArray(j.members) ? j.members : Object.values(j.members || j);
+    list = list.filter(m => m && m.uid);
+  }
+  const map = {}; list.forEach(m => { if (!m.stage) map[m.uid] = m; });
+  MEM = { list, map, src }; MEM_AT = Date.now(); return MEM;
+}
+const MEM_MIN = ['name', 'tc', 'shift', 'support', 'altOk', 'kiosk', 'test', 'apply', 'stage', 'tcNext'];
+function memMin(m) {   /* 名冊最小欄位（前端 fetchMembers 相容）；roles/admin 正規化舊 role 寫法 */
+  const o = { uid: m.uid, roles: rolesOf(m) };
+  const adm = adminOf(m); if (adm) o.admin = adm;
+  for (const k of MEM_MIN) if (m[k] !== undefined) o[k] = m[k];
+  return o;
+}
+function keyEq(a, b) {   /* 密鑰比對（等長才逐字 XOR，避免提早結束洩漏） */
+  a = String(a || ''); b = String(b || '');
+  if (!a || a.length !== b.length) return false;
+  let d = 0; for (let i = 0; i < a.length; i++) d |= a.charCodeAt(i) ^ b.charCodeAt(i);
+  return d === 0;
 }
 const adminOf = m => m && (m.admin || (m.role === 'owner' ? 'owner' : '')) || '';
 const SQL = `SELECT k, json_extract(j,'$[2]') AS rev, json_extract(j,'$[3]') AS dev,
@@ -22,7 +51,7 @@ const SQL = `SELECT k, json_extract(j,'$[2]') AS rev, json_extract(j,'$[3]') AS 
   FROM rows WHERE s=?1 AND del IS NULL AND k NOT LIKE '\\_\\_%' ESCAPE '\\' AND CAST(json_extract(j,'$[2]') AS INTEGER) > ?2`;
 const devName = d => { const a = String(d || '').split('|'); return a[1] || a[0] || ''; };
 const S = JSON.stringify;
-const ACT = { pull: 1, leavelist: 1, applist: 1, proflist: 1, attlist: 1, custlist: 1, d1stat: 1, whoami: 1 };
+const ACT = { pull: 1, leavelist: 1, applist: 1, proflist: 1, attlist: 1, custlist: 1, d1stat: 1, whoami: 1, memme: 1, memlist: 1, memwrite: 1 };
 /* v11 計數：記憶體聚合、滿 20 筆或 60 秒 flush 到 SHADB d1_stat（rev 取樣 1/10 乘 10），避免每請求寫 D1 */
 let STAT={},STAT_N=0,STAT_AT=0,STAT_READY=false;
 const bizDay=ms=>new Date(ms+8*3600e3-5*3600e3).toISOString().slice(0,10);
@@ -49,9 +78,70 @@ const tpDay = ms => new Date(ms + 8 * 3600000).toISOString().slice(0, 10);
 export async function d1Read(req, env, ctx) { const T0=Date.now();
   const o = req.headers.get('origin') || '', H = { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' };
   if (ORIGINS.includes(o)) { H['access-control-allow-origin'] = o; H.vary = 'origin'; }
-  if (req.method === 'OPTIONS') return new Response(null, { status: 204, headers: Object.assign(H, { 'access-control-allow-methods': 'POST', 'access-control-allow-headers': 'content-type', 'access-control-max-age': '86400' }) });
+  if (req.method === 'OPTIONS') return new Response(null, { status: 204, headers: Object.assign(H, { 'access-control-allow-methods': 'POST', 'access-control-allow-headers': 'content-type, x-mem-key', 'access-control-max-age': '86400' }) });
   const send = t => new Response(t, { headers: H }), fb = why => { statHit(env,ctx,(b&&b.action)||'?',1,Date.now()-T0); return send(S({ ok: true, fallback: 1, why })); };
   let b; try { b = JSON.parse(await req.text()); } catch (e) { return fb('bad'); }
+  /* v12 memwrite：GAS 核准/異動寫入端點。密鑰 header x-mem-key 比對 secret MEM_WRITE_KEY，未設一律拒絕（不 fallback，GAS 須明確知道失敗）。
+     {action:'memwrite', op:'upsert', member:{uid,...}} 或 members:[...]；{op:'delete', uid} 或 uids:[...]。 */
+  if (b.action === 'memwrite') {
+    const deny = (s, error) => { statHit(env, ctx, 'memwrite', 1, Date.now() - T0); return new Response(S({ ok: false, error }), { status: s, headers: H }); };
+    if (!env.MEM_WRITE_KEY) return deny(403, 'memwrite not configured');
+    if (!keyEq(req.headers.get('x-mem-key'), env.MEM_WRITE_KEY)) return deny(403, 'bad key');
+    if (!env.SHADB) return deny(503, 'nodb');
+    try {
+      if (!MEM_READY) { await env.SHADB.exec('CREATE TABLE IF NOT EXISTS members (uid TEXT PRIMARY KEY, j TEXT NOT NULL, at INTEGER)'); MEM_READY = true; }
+      const now = Date.now(); let n = 0;
+      if (b.op === 'upsert') {
+        const arr = Array.isArray(b.members) ? b.members : [b.member];
+        if (!arr.length || arr.some(m => !m || typeof m !== 'object' || typeof m.uid !== 'string' || !m.uid || m.uid.length > 128)) return deny(400, 'bad member');
+        await env.SHADB.batch(arr.map(m => env.SHADB.prepare('INSERT INTO members (uid,j,at) VALUES (?1,?2,?3) ON CONFLICT (uid) DO UPDATE SET j=?2, at=?3').bind(m.uid, S(m), now)));
+        n = arr.length;
+      } else if (b.op === 'delete') {
+        const arr = Array.isArray(b.uids) ? b.uids : [b.uid];
+        if (!arr.length || arr.some(u => typeof u !== 'string' || !u || u.length > 128)) return deny(400, 'bad uid');
+        await env.SHADB.batch(arr.map(u => env.SHADB.prepare('DELETE FROM members WHERE uid=?1').bind(u)));
+        n = arr.length;
+      } else if (Array.isArray(b.list)) {   /* GAS 整份覆寫 {action:'memwrite',list:[...]} */
+        const arr=b.list;
+        if (!arr.length || arr.some(m => !m || typeof m !== 'object' || typeof m.uid !== 'string' || !m.uid)) return deny(400, 'bad list');
+        const keep=new Set(arr.map(m=>m.uid));
+        const cur=(await env.SHADB.prepare('SELECT uid FROM members').all()).results||[];
+        const stmts=arr.map(m => env.SHADB.prepare('INSERT INTO members (uid,j,at) VALUES (?1,?2,?3) ON CONFLICT (uid) DO UPDATE SET j=?2, at=?3').bind(m.uid, S(m), now));
+        cur.forEach(r=>{ if(!keep.has(r.uid)) stmts.push(env.SHADB.prepare('DELETE FROM members WHERE uid=?1').bind(r.uid)); });
+        await env.SHADB.batch(stmts); n=arr.length; b.op='replace';
+      } else return deny(400, 'bad op');
+      MEM = null; MEM_AT = 0;
+      statHit(env, ctx, 'memwrite', 0, Date.now() - T0);
+      return send(S({ ok: true, op: b.op, n, src: 'cf' }));
+    } catch (e) { console.log('memwrite ' + e.message); return deny(500, 'err'); }
+  }
+  /* v12 memme/memlist：驗證後讀名單，不受 GAS 心跳/同步落後影響（正本已在 D1）。
+     身分：LINE idToken，或既有 _sess 通行證（TG 登入的主櫃沒有 idToken）。memme 回自己一筆全欄位（含應徵中；不在名單回 me:null）。
+     memlist 限已開通者，回全表最小欄位（形狀同 members.json 的 {members:[...]}，前端 fetchMembers 可直接接）。 */
+  if (b.action === 'memlist' && env.MEM_WRITE_KEY && keyEq(req.headers.get('x-mem-key'), env.MEM_WRITE_KEY)) {   /* GAS 讀整份 */
+    try { const MEMBERS = await members(env); statHit(env, ctx, 'memlist', MEMBERS.src !== 'd1' ? 1 : 0, Date.now() - T0);
+      return send(S({ ok: true, list: MEMBERS.list, src: MEMBERS.src })); } catch (e) { return fb('err'); }
+  }
+  if (b.action === 'memme' || b.action === 'memlist') {
+    try {
+      let uid = null;
+      if (b.idToken) { const v = await verifyIdToken(env, b.idToken); if (!v) return fb('idt'); uid = v.uid; }
+      else if (b.tok && env.BKDB) {
+        const th = hex(await crypto.subtle.digest('SHA-256', enc.encode(String(b.tok))));
+        const se = (await env.BKDB.prepare("SELECT j FROM rows WHERE s='_sess' AND k=?1 AND del IS NULL").bind(th).all()).results[0];
+        if (!se) return fb('sess');
+        const [u2, exp] = JSON.parse(se.j); if (!(exp > Date.now())) return fb('exp'); uid = u2;
+      } else return fb('act');
+      const MEMBERS = await members(env), isFb = MEMBERS.src !== 'd1' ? 1 : 0;
+      if (b.action === 'memme') {
+        statHit(env, ctx, 'memme', isFb, Date.now() - T0);
+        return send(S({ ok: true, me: MEMBERS.list.find(m => m.uid === uid) || null, src: MEMBERS.src }));
+      }
+      if (!MEMBERS.map[uid]) return fb('role');
+      statHit(env, ctx, 'memlist', isFb, Date.now() - T0);
+      return send(S({ ok: true, members: MEMBERS.list.map(memMin), src: MEMBERS.src }));
+    } catch (e) { console.log('memread ' + e.message); return fb('err'); }
+  }
   const db = env.BKDB; if (!db) return fb('nodb');
   if (!ACT[b.action] || b.alt || b.key || (!b.tok && !b.idToken)) return fb('act');
   if ((b.action==='pull'||b.action==='leavelist') && (!b.tok || b.idToken)) return fb('act');
@@ -68,8 +158,8 @@ export async function d1Read(req, env, ctx) { const T0=Date.now();
     const sy = {}; r[1].results.forEach(x => { try { sy[x.k] = JSON.parse(x.j); } catch (e) { } });
     if (!sy.hb || now - sy.hb[0] > HB_MAX || (sy.hb[1] && sy.hb[1].lag)) return fb('hb');
     if (!sy.badge || !sy.revs) return fb('sync');
-    const MEMBERS = await members(); const m = MEMBERS[uid]; if (!m) return fb('role');
-    if (b.action==='whoami') { statHit(env,ctx,'whoami',0,Date.now()-T0); return send(S({ok:true,uid,name:m.name||'',roles:rolesOf(m),admin:adminOf(m)||'',src:'cf'})); }
+    const MEMBERS = await members(env); const m = MEMBERS.map[uid]; if (!m) return fb('role');
+    if (b.action==='whoami') { statHit(env,ctx,'whoami',MEMBERS.src!=='d1'?1:0,Date.now()-T0); return send(S({ok:true,uid,name:m.name||'',roles:rolesOf(m),admin:adminOf(m)||'',src:'cf',memSrc:MEMBERS.src})); }
     if (!ADMIN[adminOf(m)]) return fb('role');
     if (b.action==='attlist'||b.action==='custlist') return fb('notyet'); /* attlist 差勤計算/custlist 客戶表未即時同步 D1，先退 GAS */
     if (b.action==='d1stat') { await statFlush(env); const d=/^\d{4}-\d{2}-\d{2}$/.test(String(b.d||''))?b.d:bizDay(now);
@@ -84,7 +174,7 @@ export async function d1Read(req, env, ctx) { const T0=Date.now();
         statHit(env,ctx,'applist',0,Date.now()-T0);
         return send(S({ok:true,list,src:'cf',syncAt:Math.max(sy.hb[0],sy.revs[0])})); }
       const list=[],guests=[],amap={}; apps.forEach(a=>{if(a.uid)amap[a.uid]=a;});
-      for (const u in MEMBERS) { const mm=MEMBERS[u],roles=rolesOf(mm);
+      for (const u in MEMBERS.map) { const mm=MEMBERS.map[u],roles=rolesOf(mm);
         if (roles.includes('teacher')||roles.includes('counter')) { const P=Object.assign({},profs[u]||{uid:u,name:mm.name||''});
           P.tc=mm.tc?String(mm.tc):'';P.role=roles.includes('teacher')?'teacher':'counter';P.counter=roles.includes('counter');P.test=!!mm.test;P.admin=adminOf(mm);P.mshift=mm.shift||'';list.push(P); }
         if (roles.includes('guest')) { const a=amap[u]||{}; guests.push({uid:u,name:mm.name||a.nick||'',last:a.last||'',gender:a.gender||'',phone:a.phone||'',birth:a.birth||'',at:a.at||0,staff:roles.length>1,test:!!mm.test}); } }
