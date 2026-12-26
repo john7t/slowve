@@ -298,6 +298,7 @@
     {"uid":"Uffa2a14cb1f192630d0e8ad7de97c4e8","name":"葉先生","roles":["guest"]},
     {"uid":"U33e4e890c2fbd0400fcea443ce331169","name":"葉小姐","roles":["guest"]},
     {"uid":"Uf201d10722f475b5b1df388e2e53efab","name":"蔡先生","roles":["guest"]},
-    {"uid":"U47594ae8f6c70c5241bf7ff24a60e9ea","name":"龔小姐","roles":["guest"]}
+    {"uid":"U47594ae8f6c70c5241bf7ff24a60e9ea","name":"龔小姐","roles":["guest"]},
+    {"uid":"Ufc92e41f1f51906f9388a2cf3105c5cf1","roles":["applicant"],"apply":"teacher","stage":"applied","test":true}
   ]
 }
