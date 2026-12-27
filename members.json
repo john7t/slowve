@@ -302,6 +302,7 @@
     {"uid":"Ufc92e41f1f51906f9388a2cf3105c5cf1","roles":["applicant"],"apply":"teacher","stage":"hired","test":true},
     {"uid":"Ufc92e41f1f51906f9388a2cf3105c5cf2","name":"122先生","roles":["guest"],"test":true},
     {"uid":"Ufdd7ed973f7e739337d52777616e0dc3","name":"黃培禎小姐","roles":["guest"]},
-    {"uid":"U760d2a30d8bc58859e133cb345d4d22f","name":"朱小姐","roles":["guest"]}
+    {"uid":"U760d2a30d8bc58859e133cb345d4d22f","name":"朱小姐","roles":["guest"]},
+    {"uid":"Uf049f9b6c102bcc8bf826ef608f26939","name":"鄭力瑋小姐","roles":["guest"]}
   ]
 }
